@@ -1,0 +1,646 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>Generative Ribbon Engine Pro</title>
+    <style>
+        :root {
+            --bg-color: #050505;
+            --panel-bg: rgba(20, 20, 20, 0.85);
+            --text-main: #e0e0e0;
+            --text-muted: #888;
+            --accent: #ff4d4d; /* Updated accent to match sunset vibe */
+            --border: rgba(255,255,255,0.1);
+        }
+
+        body.light-mode {
+            --bg-color: #f0f2f5;
+            --panel-bg: rgba(255, 255, 255, 0.9);
+            --text-main: #222;
+            --text-muted: #666;
+            --accent: #007aff;
+            --border: rgba(0,0,0,0.1);
+        }
+
+        body { 
+            margin: 0; 
+            background: var(--bg-color); 
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+            overflow: hidden;
+            transition: background 0.4s ease;
+        }
+
+        canvas { display: block; }
+
+        /* --- UI CONTAINER --- */
+        #ui-wrapper {
+            position: absolute;
+            top: 20px;
+            left: 20px;
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+            z-index: 100;
+            transition: transform 0.3s cubic-bezier(0.2, 0.8, 0.2, 1);
+        }
+
+        #ui-wrapper.collapsed {
+            transform: translateX(-340px);
+        }
+
+        /* --- TOGGLE BUTTON --- */
+        #toggle-btn {
+            position: absolute;
+            left: 330px; /* Outside the panel */
+            top: 0;
+            width: 40px; 
+            height: 40px;
+            background: var(--panel-bg);
+            backdrop-filter: blur(10px);
+            border: 1px solid var(--border);
+            border-radius: 8px;
+            color: var(--text-main);
+            cursor: pointer;
+            display: flex; align-items: center; justify-content: center;
+            font-weight: bold;
+            box-shadow: 0 4px 12px rgba(0,0,0,0.2);
+            transition: 0.2s;
+        }
+        #toggle-btn:hover { background: var(--accent); color: white; border-color: var(--accent); }
+
+        /* --- MAIN PANEL --- */
+        #controls {
+            width: 300px;
+            max-height: 90vh;
+            background: var(--panel-bg);
+            backdrop-filter: blur(15px);
+            border: 1px solid var(--border);
+            border-radius: 12px;
+            box-shadow: 0 20px 50px rgba(0,0,0,0.3);
+            display: flex;
+            flex-direction: column;
+            overflow: hidden;
+        }
+
+        /* --- HEADER & PRESETS --- */
+        .panel-header {
+            padding: 15px;
+            border-bottom: 1px solid var(--border);
+        }
+        .title-row {
+            display: flex; justify-content: space-between; align-items: center;
+            margin-bottom: 10px;
+        }
+        h1 { margin: 0; font-size: 14px; font-weight: 700; color: var(--text-main); letter-spacing: 0.5px; text-transform: uppercase; }
+        
+        .preset-grid {
+            display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px;
+        }
+        .preset-btn {
+            background: rgba(125,125,125,0.1);
+            border: none;
+            color: var(--text-muted);
+            font-size: 10px;
+            padding: 6px;
+            border-radius: 4px;
+            cursor: pointer;
+            transition: 0.2s;
+        }
+        .preset-btn:hover { background: rgba(125,125,125,0.2); color: var(--text-main); }
+        .preset-btn.active { background: var(--accent); color: white; }
+
+        /* --- TABS --- */
+        .tabs {
+            display: flex;
+            border-bottom: 1px solid var(--border);
+            background: rgba(0,0,0,0.05);
+        }
+        .tab-btn {
+            flex: 1;
+            padding: 10px;
+            background: none;
+            border: none;
+            color: var(--text-muted);
+            font-size: 11px;
+            font-weight: 600;
+            cursor: pointer;
+            border-bottom: 2px solid transparent;
+            transition: 0.2s;
+        }
+        .tab-btn:hover { color: var(--text-main); }
+        .tab-btn.active { color: var(--accent); border-bottom-color: var(--accent); background: rgba(125,125,125,0.05); }
+
+        /* --- SCROLL CONTENT --- */
+        .scroll-content {
+            padding: 15px;
+            overflow-y: auto;
+            flex: 1;
+        }
+        /* Custom scrollbar */
+        .scroll-content::-webkit-scrollbar { width: 4px; }
+        .scroll-content::-webkit-scrollbar-thumb { background: #444; border-radius: 2px; }
+
+        .tab-content { display: none; animation: fadeIn 0.3s; }
+        .tab-content.active { display: block; }
+        @keyframes fadeIn { from { opacity: 0; transform: translateY(5px); } to { opacity: 1; transform: translateY(0); } }
+
+        /* --- CONTROLS --- */
+        .control-group { margin-bottom: 16px; }
+        label {
+            display: flex; justify-content: space-between; align-items: center;
+            font-size: 11px; font-weight: 600; color: var(--text-muted);
+            margin-bottom: 6px;
+        }
+        
+        /* Inputs */
+        input[type=range] { width: 100%; height: 4px; cursor: pointer; accent-color: var(--accent); }
+        
+        input[type=number] {
+            width: 45px;
+            background: rgba(125,125,125,0.1);
+            border: 1px solid var(--border);
+            color: var(--text-main);
+            border-radius: 4px;
+            padding: 2px 4px;
+            font-family: monospace; font-size: 10px; text-align: right;
+        }
+        input[type=number]:focus { outline: 1px solid var(--accent); }
+
+        /* Action Buttons */
+        .actions {
+            padding: 15px;
+            border-top: 1px solid var(--border);
+            display: flex; gap: 10px;
+        }
+        .action-btn {
+            flex: 1;
+            padding: 8px;
+            border-radius: 6px;
+            border: 1px solid var(--border);
+            background: rgba(125,125,125,0.1);
+            color: var(--text-main);
+            font-size: 11px; font-weight: 600;
+            cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 6px;
+            transition: 0.2s;
+        }
+        .action-btn:hover { background: rgba(125,125,125,0.2); }
+        .action-btn svg { width: 14px; height: 14px; fill: currentColor; }
+
+    </style>
+</head>
+<body class="dark-mode">
+
+<div id="ui-wrapper">
+    <!-- Toggle Button -->
+    <div id="toggle-btn" onclick="toggleMenu()">☰</div>
+
+    <div id="controls">
+        <!-- Header -->
+        <div class="panel-header">
+            <div class="title-row">
+                <h1>Ribbon Engine</h1>
+                <div style="font-size:10px; color:var(--text-muted);">v3.1</div>
+            </div>
+            <!-- Presets -->
+            <div class="preset-grid">
+                <button class="preset-btn" onclick="loadPreset('default')">Default</button>
+                <button class="preset-btn" onclick="loadPreset('cyber')">Cyberpunk</button>
+                <button class="preset-btn" onclick="loadPreset('silk')">Dark Silk</button>
+                <!-- REPLACED LIQUID WITH SUNSET -->
+                <button class="preset-btn" onclick="loadPreset('sunset')">Sunset</button>
+                <button class="preset-btn" onclick="loadPreset('wire')">Wireframe</button>
+                <button class="preset-btn" onclick="loadPreset('chaos')">Chaos</button>
+            </div>
+        </div>
+
+        <!-- Tabs -->
+        <div class="tabs">
+            <button class="tab-btn active" onclick="switchTab('shape')">SHAPE</button>
+            <button class="tab-btn" onclick="switchTab('flow')">FLOW</button>
+            <button class="tab-btn" onclick="switchTab('color')">COLOR</button>
+            <button class="tab-btn" onclick="switchTab('render')">RENDER</button>
+        </div>
+
+        <!-- Scrollable Content -->
+        <div class="scroll-content">
+            
+            <!-- TAB: SHAPE -->
+            <div id="tab-shape" class="tab-content active">
+                <div class="control-group">
+                    <label>Line Count <input type="number" id="num-lines" value="25"></label>
+                    <input type="range" id="lines" min="5" max="300" step="1" value="25">
+                </div>
+                <div class="control-group">
+                    <label>Ribbon Width <input type="number" id="num-spread" value="1.5" step="0.1"></label>
+                    <input type="range" id="spread" min="0.1" max="5" step="0.1" value="1.5">
+                </div>
+                <div class="control-group">
+                    <label>Wave Height <input type="number" id="num-amp" value="24"></label>
+                    <input type="range" id="amp" min="0" max="300" step="1" value="24">
+                </div>
+                <div class="control-group">
+                    <label>Z-Tilt (3D Perspective) <input type="number" id="num-tilt" value="0" step="0.1"></label>
+                    <input type="range" id="tilt" min="-2" max="2" step="0.1" value="0">
+                </div>
+            </div>
+
+            <!-- TAB: FLOW -->
+            <div id="tab-flow" class="tab-content">
+                <div class="control-group">
+                    <label>Master Speed <input type="number" id="num-speed" value="0.046"></label>
+                    <input type="range" id="speed" min="0" max="0.2" step="0.001" value="0.046">
+                </div>
+                <div class="control-group">
+                    <label>Wave Frequency <input type="number" id="num-freq" value="0.0083"></label>
+                    <input type="range" id="freq" min="0.001" max="0.05" step="0.0001" value="0.0083">
+                </div>
+                <div class="control-group">
+                    <label>Interference (Counter) <input type="number" id="num-counter" value="2.0"></label>
+                    <input type="range" id="counter" min="0" max="4" step="0.1" value="2.0">
+                </div>
+                <div class="control-group">
+                    <label>Looping / Folding <input type="number" id="num-fold" value="0"></label>
+                    <input type="range" id="fold" min="0" max="3" step="0.01" value="0">
+                </div>
+                <div class="control-group">
+                    <label>Pulse (Breathing) <input type="number" id="num-pulse" value="0.43"></label>
+                    <input type="range" id="pulse" min="0" max="2" step="0.01" value="0.43">
+                </div>
+            </div>
+
+            <!-- TAB: COLOR -->
+            <div id="tab-color" class="tab-content">
+                 <div class="control-group">
+                    <label>Theme Mode</label>
+                    <div style="display:flex; gap:5px;">
+                        <button class="action-btn" onclick="setTheme('dark')">Dark</button>
+                        <button class="action-btn" onclick="setTheme('light')">Light</button>
+                    </div>
+                </div>
+                <div class="control-group">
+                    <label>Start Hue <input type="number" id="num-hueStart" value="200"></label>
+                    <input type="range" id="hueStart" min="0" max="360" step="1" value="200">
+                    <div style="height:3px; background: linear-gradient(to right, red, yellow, lime, cyan, blue, magenta, red); margin-top:5px; border-radius:2px;"></div>
+                </div>
+                <div class="control-group">
+                    <label>End Hue <input type="number" id="num-hueEnd" value="240"></label>
+                    <input type="range" id="hueEnd" min="0" max="360" step="1" value="240">
+                    <div style="height:3px; background: linear-gradient(to right, red, yellow, lime, cyan, blue, magenta, red); margin-top:5px; border-radius:2px;"></div>
+                </div>
+                <div class="control-group">
+                    <label>Saturation <input type="number" id="num-saturation" value="60"></label>
+                    <input type="range" id="saturation" min="0" max="100" value="60">
+                </div>
+            </div>
+
+            <!-- TAB: RENDER -->
+            <div id="tab-render" class="tab-content">
+                <div class="control-group">
+                    <label>Stroke Width <input type="number" id="num-stroke" value="1"></label>
+                    <input type="range" id="stroke" min="0.1" max="10" step="0.1" value="1">
+                </div>
+                <div class="control-group">
+                    <label>Trails (Motion Blur) <input type="number" id="num-trails" value="0"></label>
+                    <input type="range" id="trails" min="0" max="0.95" step="0.05" value="0">
+                    <small style="color:var(--text-muted)">Higher = longer trails</small>
+                </div>
+                <div class="control-group">
+                    <label>Glow (Additive Blend)</label>
+                    <div style="display:flex; gap:10px;">
+                        <button id="btn-glow-off" class="action-btn" onclick="setGlow(false)">Normal</button>
+                        <button id="btn-glow-on" class="action-btn" onclick="setGlow(true)">Neon</button>
+                    </div>
+                </div>
+                <div class="control-group">
+                    <label>Mouse Parallax <input type="number" id="num-parallax" value="1.0"></label>
+                    <input type="range" id="parallax" min="0" max="4" step="0.1" value="1.0">
+                </div>
+            </div>
+
+        </div>
+
+        <!-- Footer Actions -->
+        <div class="actions">
+            <button class="action-btn" onclick="randomize()">
+                <svg viewBox="0 0 24 24"><path d="M17.65 6.35C16.2 4.9 14.21 4 12 4c-4.42 0-7.99 3.58-7.99 8s3.57 8 7.99 8c3.73 0 6.84-2.55 7.73-6h-2.08c-.82 2.33-3.04 4-5.65 4-3.31 0-6-2.69-6-6s2.69-6 6-6c1.66 0 3.14.69 4.22 1.78L13 11h7V4l-2.35 2.35z"/></svg>
+                Random
+            </button>
+            <button class="action-btn" onclick="saveImage()">
+                <svg viewBox="0 0 24 24"><path d="M9 2L7.17 4H4c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V6c0-1.1-.9-2-2-2h-3.17L15 2H9zm6 15c-2.76 0-5-2.24-5-5s2.24-5 5-5 5 2.24 5 5-2.24 5-5 5z"/></svg>
+                Snap
+            </button>
+        </div>
+    </div>
+</div>
+
+<canvas id="ribbonCanvas"></canvas>
+
+<script>
+    /**
+     * GENERATIVE RIBBON ENGINE V3.1
+     * Includes new "Sunset" preset.
+     */
+
+    const canvas = document.getElementById('ribbonCanvas');
+    const ctx = canvas.getContext('2d');
+    const uiWrapper = document.getElementById('ui-wrapper');
+
+    let width, height;
+    let time = 0;
+    
+    // Parallax State
+    let mouseX = 0, mouseY = 0;
+    let tiltX = 0, tiltY = 0;
+
+    // --- CONFIGURATION OBJECT ---
+    let config = {
+        // Shape
+        lines: 25,
+        spread: 1.5,
+        amp: 24,
+        tilt: 0, 
+
+        // Flow
+        speed: 0.046,
+        freq: 0.0083,
+        counter: 2.0,
+        fold: 0.0,
+        pulse: 0.43,
+
+        // Color
+        hueStart: 200,
+        hueEnd: 240,
+        saturation: 60,
+        lightMode: false,
+
+        // Render
+        stroke: 1.0,
+        trails: 0.0,
+        glow: false,
+        parallax: 1.0
+    };
+
+    // --- PRESETS ---
+    const presets = {
+        'default': { lines:25, spread:1.5, amp:24, speed:0.046, freq:0.0083, counter:2.0, fold:0.0, pulse:0.43, hueStart:200, hueEnd:240, saturation:60, trails:0, glow:false, tilt:0, stroke:1, parallax:1.0, lightMode: false },
+        'cyber':   { lines:80, spread:2.0, amp:60, speed:0.08, freq:0.012, counter:1.5, fold:0.5, pulse:0.8, hueStart:280, hueEnd:340, saturation:70, trails:0.2, glow:true, tilt:0.5, stroke:1.5, parallax:1.0, lightMode: false },
+        'silk':    { lines:150, spread:1.2, amp:40, speed:0.02, freq:0.005, counter:3.0, fold:0.1, pulse:0.2, hueStart:200, hueEnd:220, saturation:50, trails:0.1, glow:false, tilt:0, stroke:0.5, parallax:1.0, lightMode: false },
+        
+        // --- NEW SUNSET PRESET ---
+        'sunset':  { 
+            lines:12, 
+            spread:0.9, 
+            amp:13, 
+            speed:0.096, 
+            freq:0.0073, 
+            counter:4, 
+            fold:0.58, 
+            pulse:0.5, 
+            hueStart:262, 
+            hueEnd:360, 
+            saturation:100, 
+            trails:0, 
+            glow:true, // Neon
+            tilt:0, 
+            stroke:2,
+            parallax: 0,
+            lightMode: false // Dark Mode
+        },
+        
+        'wire':    { lines:15, spread:4.0, amp:150, speed:0.03, freq:0.02, counter:0.5, fold:0.0, pulse:0.0, hueStart:0, hueEnd:0, saturation:0, trails:0, glow:false, tilt:1.0, stroke:3, parallax:1.0, lightMode: false },
+        'chaos':   { lines:100, spread:0.5, amp:80, speed:0.12, freq:0.025, counter:2.5, fold:2.0, pulse:1.5, hueStart:0, hueEnd:360, saturation:80, trails:0.05, glow:true, tilt:0, stroke:0.8, parallax:1.0, lightMode: false }
+    };
+
+    function resize() {
+        const dpr = window.devicePixelRatio || 1;
+        width = window.innerWidth;
+        height = window.innerHeight;
+        canvas.width = width * dpr;
+        canvas.height = height * dpr;
+        canvas.style.width = width + 'px';
+        canvas.style.height = height + 'px';
+        ctx.scale(dpr, dpr);
+    }
+
+    // --- CORE MATH ENGINE ---
+    function getPoint(p, normIndex, t) {
+        let attenuation = Math.sin(p * Math.PI);
+        attenuation = Math.pow(attenuation, 2);
+
+        let pulseMod = 1.0;
+        if (config.pulse > 0) {
+            pulseMod = 1.0 + (Math.sin(p * 6.0 - t * 0.8) * config.pulse);
+        }
+        
+        let spreadOffset = normIndex * config.spread * 2.0 * pulseMod;
+        let freqScale = width * config.freq;
+        
+        let phaseA = (p * freqScale) - t;
+        let phaseB = (p * freqScale * 1.5) + (t * 0.7);
+
+        let yOsc = Math.sin(phaseA + spreadOffset) 
+                 + (Math.sin(phaseB + spreadOffset) * config.counter);
+
+        let xOsc = Math.cos(phaseA + spreadOffset) 
+                 + (Math.cos(phaseB + spreadOffset) * config.counter);
+        
+        let perspectiveY = 1.0 - (Math.abs(config.tilt) * 0.5); 
+        let mouseInfluenceX = tiltX * 100 * attenuation;
+        let mouseInfluenceY = tiltY * 50 * attenuation;
+
+        let xBase = p * width;
+        let yBase = height / 2;
+
+        let finalX = xBase 
+                   - (xOsc * config.amp * config.fold * attenuation) 
+                   + (yOsc * config.amp * config.tilt)
+                   + mouseInfluenceX;
+
+        let finalY = yBase 
+                   + (yOsc * config.amp * attenuation * perspectiveY) 
+                   + mouseInfluenceY;
+
+        return { x: finalX, y: finalY };
+    }
+
+    function draw() {
+        if (config.trails > 0) {
+            ctx.fillStyle = config.lightMode 
+                ? `rgba(240, 242, 245, ${1 - config.trails})` 
+                : `rgba(5, 5, 5, ${1 - config.trails})`;
+            ctx.fillRect(0, 0, width, height);
+        } else {
+            ctx.clearRect(0, 0, width, height);
+        }
+        
+        time += config.speed * 0.1;
+
+        let targetTiltX = (mouseX / width - 0.5) * config.parallax;
+        let targetTiltY = (mouseY / height - 0.5) * config.parallax;
+        tiltX += (targetTiltX - tiltX) * 0.05;
+        tiltY += (targetTiltY - tiltY) * 0.05;
+
+        ctx.globalCompositeOperation = config.glow ? 'lighter' : 'source-over';
+        ctx.lineWidth = config.stroke;
+
+        let baseOpacity = 30.0 / config.lines; 
+        if (baseOpacity > 0.8) baseOpacity = 0.8;
+        if (baseOpacity < 0.05) baseOpacity = 0.05;
+
+        const segments = Math.min(Math.floor(width / 2), 600); 
+
+        for (let i = 0; i < config.lines; i++) {
+            ctx.beginPath();
+            
+            let normIndex = i / Math.max(config.lines - 1, 1);
+            
+            let lineHue = config.hueStart + (config.hueEnd - config.hueStart) * normIndex;
+            
+            // Adjust Lighting based on Mode
+            let l = config.lightMode ? '45%' : '60%';
+            
+            let grad = ctx.createLinearGradient(0, 0, width, 0);
+            let cTrans = `hsla(${lineHue}, ${config.saturation}%, ${l}, 0)`;
+            let cSolid = `hsla(${lineHue}, ${config.saturation}%, ${l}, ${baseOpacity})`;
+            let cHigh  = `hsla(${lineHue + 20}, ${config.saturation}%, 80%, ${baseOpacity})`;
+
+            grad.addColorStop(0, cTrans);
+            grad.addColorStop(0.2, cSolid);
+            grad.addColorStop(0.5, cHigh);
+            grad.addColorStop(0.8, cSolid);
+            grad.addColorStop(1, cTrans);
+            
+            ctx.strokeStyle = grad;
+
+            let p0 = getPoint(0, normIndex, time);
+            ctx.moveTo(p0.x, p0.y);
+
+            for (let j = 1; j <= segments; j++) {
+                let p = j / segments;
+                let pt = getPoint(p, normIndex, time);
+                ctx.lineTo(pt.x, pt.y);
+            }
+            ctx.stroke();
+        }
+
+        requestAnimationFrame(draw);
+    }
+
+    // --- UI LOGIC ---
+
+    function updateUI() {
+        for (let key in config) {
+            let slider = document.getElementById(key);
+            let num = document.getElementById('num-' + key);
+            
+            if (slider && num) {
+                slider.value = config[key];
+                num.value = config[key];
+            }
+        }
+        
+        document.body.classList.toggle('light-mode', config.lightMode);
+        
+        const glowOnBtn = document.getElementById('btn-glow-on');
+        const glowOffBtn = document.getElementById('btn-glow-off');
+        if(glowOnBtn) {
+            if(config.glow) { glowOnBtn.style.background = 'var(--accent)'; glowOnBtn.style.color='white'; glowOffBtn.style.background='rgba(125,125,125,0.1)'; glowOffBtn.style.color='var(--text-main)';}
+            else { glowOffBtn.style.background = 'var(--accent)'; glowOffBtn.style.color='white'; glowOnBtn.style.background='rgba(125,125,125,0.1)'; glowOnBtn.style.color='var(--text-main)';}
+        }
+    }
+
+    function switchTab(tabId) {
+        document.querySelectorAll('.tab-content').forEach(el => el.classList.remove('active'));
+        document.querySelectorAll('.tab-btn').forEach(el => el.classList.remove('active'));
+        
+        document.getElementById('tab-' + tabId).classList.add('active');
+        const buttons = document.querySelectorAll('.tab-btn');
+        if(tabId === 'shape') buttons[0].classList.add('active');
+        if(tabId === 'flow') buttons[1].classList.add('active');
+        if(tabId === 'color') buttons[2].classList.add('active');
+        if(tabId === 'render') buttons[3].classList.add('active');
+    }
+
+    function toggleMenu() {
+        uiWrapper.classList.toggle('collapsed');
+    }
+
+    function setTheme(mode) {
+        config.lightMode = (mode === 'light');
+        updateUI();
+    }
+
+    function setGlow(state) {
+        config.glow = state;
+        updateUI();
+    }
+
+    function loadPreset(name) {
+        if(presets[name]) {
+            Object.assign(config, presets[name]);
+            // Presets now govern Light/Dark mode
+            if (config.lightMode !== undefined) {
+                document.body.classList.toggle('light-mode', config.lightMode);
+            }
+            updateUI();
+        }
+    }
+
+    function randomize() {
+        config.lines = Math.floor(Math.random() * 100) + 10;
+        config.spread = Math.random() * 3 + 0.5;
+        config.amp = Math.random() * 100 + 20;
+        config.speed = Math.random() * 0.1;
+        config.hueStart = Math.floor(Math.random() * 360);
+        config.hueEnd = config.hueStart + Math.floor(Math.random() * 100) - 50;
+        config.fold = Math.random() * 2;
+        config.tilt = (Math.random() * 2) - 1;
+        updateUI();
+    }
+
+    function saveImage() {
+        const link = document.createElement('a');
+        link.download = 'ribbon_art_' + Date.now() + '.png';
+        link.href = canvas.toDataURL();
+        link.click();
+    }
+
+    // --- EVENTS ---
+    const paramIds = Object.keys(config);
+    paramIds.forEach(id => {
+        const slider = document.getElementById(id);
+        const num = document.getElementById('num-' + id);
+        if(!slider) return;
+
+        slider.addEventListener('input', (e) => {
+            config[id] = parseFloat(e.target.value);
+            if(num) num.value = config[id];
+        });
+        
+        if(num) {
+            num.addEventListener('input', (e) => {
+                config[id] = parseFloat(e.target.value);
+                slider.value = config[id];
+            });
+        }
+    });
+
+    window.addEventListener('keydown', (e) => {
+        if (e.key.toLowerCase() === 's') toggleMenu();
+    });
+    
+    window.addEventListener('mousemove', (e) => {
+        mouseX = e.clientX;
+        mouseY = e.clientY;
+    });
+
+    window.addEventListener('resize', resize);
+    
+    // Init
+    resize();
+    updateUI();
+    draw();
+
+</script>
+</body>
+</html>
